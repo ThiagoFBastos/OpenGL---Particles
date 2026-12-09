@@ -39,7 +39,7 @@ constexpr const char* fragmentShaderSource = "#version 330 core\n"
 "    vec2 p = gl_PointCoord * 2.0 - 1.0;\n"
 "    float d = length(p);\n"
 "\n"
-"    float alpha = 1.0 - smoothstep(0.9, 1.0, d);\n"
+"    float alpha = 1.0 - smoothstep(0.3, 1.0, d);\n"
 "\n"
 "    if (alpha <= 0.0)\n"
 "        discard;\n"
@@ -145,16 +145,17 @@ int main() {
 
     std::mt19937 rng(std::chrono::system_clock::now().time_since_epoch().count());
 
-    constexpr int NUMBER_OF_GALAXIES = 15;
-	constexpr int NUMBER_OF_STARS_PER_GALAXY = 30;
-	constexpr int NUMBER_OF_PLANETS_PER_STAR = 300;
+    constexpr int NUMBER_OF_GALAXIES = 30;
+	constexpr int NUMBER_OF_STARS_PER_GALAXY = 2000;
+	constexpr float PLANET_CHANCE = 0.05f;
+	constexpr int MAX_PLANETS_PER_STAR = 3;
 
     auto uniform = [&rng](float min, float max) {
         return std::uniform_real_distribution<float>(min, max)(rng);
 	};  
 
 
-    float step = 2.0f / NUMBER_OF_GALAXIES;
+    const float step = 2.0f / NUMBER_OF_GALAXIES;
 
     std::vector<std::pair<float, float>> xRanges, yRanges, zRanges;
 
@@ -169,46 +170,24 @@ int main() {
     std::shuffle(zRanges.begin(), zRanges.end(), rng);
 
     for (const auto&& [xRange, yRange, zRange] : std::views::zip(xRanges, yRanges, zRanges)) {
-        auto [xL, xR] = xRange;
-        auto [yL, yR] = yRange;
-        auto [zL, zR] = zRange;
+        const auto [xL, xR] = xRange;
+        const auto [yL, yR] = yRange;
+        const auto [zL, zR] = zRange;
 
-        float x = uniform(xL, xR);
-        float y = uniform(yL, yR);
-        float z = uniform(zL, zR);
+        // Margem para o disco não sair do volume de recorte [-1, 1].
+        const float x = uniform(xL, xR) * 0.85f;
+        const float y = uniform(yL, yR) * 0.85f;
+        const float z = uniform(zL, zR) * 0.85f;
 
-        galaxies.emplace_back(x, y, z);
-
-        auto& galaxy = galaxies.back();
-
-        for (int j = 0; j < NUMBER_OF_STARS_PER_GALAXY; ++j) {
-            float x = uniform(-1.0f, 1.0f);
-            float y = uniform(-1.0f, 1.0f);
-            float z = uniform(-1.0f, 1.0f);
-            float r = uniform(0.0f, 1.0f);
-            float g = uniform(0.0f, 1.0f);
-            float b = uniform(0.0f, 1.0f);
-            float pointSize = uniform(0.5f, 4.5f);
-
-            Star star(x, y, z, r, g, b, pointSize);
-
-            galaxy.addStar(star);
-
-            for (int k = 0; k < NUMBER_OF_PLANETS_PER_STAR; ++k) {
-                float x = uniform(-1.0f, 1.0f);
-                float y = uniform(-1.0f, 1.0f);
-                float z = uniform(-1.0f, 1.0f);
-                float r = uniform(0.0f, 1.0f);
-                float g = uniform(0.0f, 1.0f);
-                float b = uniform(0.0f, 1.0f);
-                float pointSize = uniform(0.3f, 1.0f);
-
-                Planet planet(x, y, z, r, g, b, pointSize, star);
-
-                galaxy.addPlanet(planet);
-            }
-        }
+        galaxies.emplace_back(x, y, z, static_cast<std::uint32_t>(rng()));
+        galaxies.back().populate(NUMBER_OF_STARS_PER_GALAXY, PLANET_CHANCE, MAX_PLANETS_PER_STAR);
     }
+
+    std::vector<Drawable> drawables;
+    drawables.reserve(NUMBER_OF_GALAXIES * NUMBER_OF_STARS_PER_GALAXY * (1 + MAX_PLANETS_PER_STAR));
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // brilho aditivo
 
 	glm::mat4 model = glm::mat4(1.0f);
 	glm::mat4 view = glm::mat4(1.0f);
@@ -220,33 +199,31 @@ int main() {
         glClearColor(0.08f, 0.04f, 0.12f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        int modelLoc = glGetUniformLocation(shaderProgram, "model");
+        const int modelLoc = glGetUniformLocation(shaderProgram, "model");
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 
-        int viewLoc = glGetUniformLocation(shaderProgram, "view");
+        const int viewLoc = glGetUniformLocation(shaderProgram, "view");
         glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 
-        int projectionLoc = glGetUniformLocation(shaderProgram, "projection");
+        const int projectionLoc = glGetUniformLocation(shaderProgram, "projection");
         glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
         glBindVertexArray(VAO);
 
-		double currentTime = glfwGetTime();
-		double speed = currentTime - startTime;
-        
+		const double currentTime = glfwGetTime();
+		const double deltaTime = currentTime - startTime;
+
         startTime = currentTime;
 
-        std::vector<Drawable> drawables;
+        drawables.clear();
 
         std::ranges::for_each(galaxies, [&](Galaxy& galaxy) {
-            galaxy.rotate(1.5 * speed);
-
-            drawables.insert(drawables.end(), galaxy.stars.begin(), galaxy.stars.end());
-            drawables.insert(drawables.end(), galaxy.planets.begin(), galaxy.planets.end());
+            galaxy.update(deltaTime, currentTime);
+            galaxy.appendTo(drawables);
         });
 
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(Drawable) * drawables.size(), drawables.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(Drawable) * drawables.size(), drawables.data(), GL_DYNAMIC_DRAW);
 
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
         glEnableVertexAttribArray(0);
