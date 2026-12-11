@@ -1,16 +1,14 @@
 #pragma once
 
+#include <cstddef>
+
 #include "Drawable.h"
-#include "Star.h"
 
+// Planeta em órbita kepleriana ao redor da sua estrela.
 struct Planet : public Drawable {
-    Star star;
-
-    Planet() = default;
-
-    Planet(float x, float y, float z, float r, float g, float b, float radius, const Star& star)
-        : Drawable(x, y, z, r, g, b, radius)
-        , star(star)
-    {
-    }
+    std::size_t starIndex {};  // índice em Galaxy::stars
+    float orbitRadius {};
+    float angle {};
+    float angularSpeed {};     // rad/s, ω ∝ r^-1.5
+    float inclination {};      // inclinação da órbita em relação ao disco
 };

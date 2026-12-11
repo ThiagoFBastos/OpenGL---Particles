@@ -2,11 +2,12 @@
 
 #include "Point.h"
 
+// Layout enviado para a GPU: 8 floats (posição, cor, tamanho, cintilamento).
 struct Drawable {
-    Point location;
-    Point color;
+    Point location {};
+    Point color {};
     float radius {};
-	float frequency;
+	float frequency { 1.0f };
 
     Drawable() = default;
 

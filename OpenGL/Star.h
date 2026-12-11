@@ -2,12 +2,14 @@
 
 #include "Drawable.h"
 
+// Estrela em órbita circular ao redor do centro da galáxia,
+// descrita no plano do disco (coordenadas locais da galáxia).
 struct Star : public Drawable {
-
-    Star() = default;
-
-    Star(float x, float y, float z, float r, float g, float b, float radius)
-        : Drawable(x, y, z, r, g, b, 1.3 * radius)
-    {
-    }
+    float orbitRadius {};      // distância ao eixo de rotação
+    float angle {};            // ângulo atual na órbita (rad)
+    float height {};           // altura acima/abaixo do plano do disco
+    float angularSpeed {};     // rad/s, vindo da curva de rotação
+    float baseRadius {};       // tamanho sem cintilamento
+    float twinklePhase {};
+    float twinkleFrequency {};
 };
